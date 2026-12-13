@@ -1,0 +1,64 @@
+[![make.fun](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
+[![rank](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/tranquilnaturevista-code/ashen-banner/rank.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
+[![reward](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/tranquilnaturevista-code/ashen-banner/reward.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
+
+# Ashen Banner — Hold the Ashen Gate
+
+Four heroes, one banner, and a horde coming through the ember vents.
+Ser Branna the knight, Wren the archer, Ilse the ember mage and Brother
+Tam the cleric fight a three-map campaign — Emberwood Ford, the Ruined
+Chapel, and the Ashen Gate itself, where Warlord Vesskar waits above the
+vents. Every unit acts in speed order with two actions a turn; every shot
+shows its forecast before you commit; and the ground itself is a weapon:
+trees and gate stones give cover, high ground hits harder, an ally across
+your target flanks, shrines mend, and ember vents burn whoever lingers.
+
+**Entry for the [make.fun bounty "Make the best turn-based tactics game"](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)** ($100, 50 places, closes 2026-12-14 16:00 UTC).
+
+## How to play
+
+Open `game/index.html` in desktop Chrome (or run `node serve.ts` and open
+http://localhost:8080). No network, no install, no build step.
+
+- **Turn order:** fastest first, shown in the left panel. Each unit gets
+  **2 actions** — move, attack and special in any order, even move twice.
+  **E** ends a turn early.
+- **Move (1):** blue tiles are reachable (forests and hills cost 2, rivers
+  and ruin walls block); the dotted line previews the path. Click to go.
+- **Attack (2):** red tiles are weapon range. Hover a foe for the
+  **forecast** — hit %, damage, kill or not, and the counterattack you
+  will eat. Cover cuts hit chance, flanking adds +2 damage, archers
+  cannot shoot adjacent foes.
+- **Special (3):** Shield Wall guards Branna and her neighbours; Volley
+  and Fireball strike a cross of tiles (the preview shows who burns);
+  Mend heals an ally. Specials cool down over turns.
+- **The horde thinks:** goblins flank, archers keep their distance and
+  take cover, cultists hex the healthy, and everyone finishes your
+  wounded. Enemy turns resolve one readable action at a time, logged.
+- **Campaign:** win a map, choose one of three boons (blades, plate,
+  boots, banner, second wind), fight on with wounds partly carried and
+  the fallen dragged back at 40%. Defeat Vesskar to win and take your
+  grade (S–C); lose the squad and the banner falls.
+- **Keys:** mouse, or WASD/arrows + Enter; **1/2/3** actions, **E** end
+  turn, **H** help, **M** sound, **R** restart. `?seed=N` replays a
+  campaign exactly. All art is drawn in code and every sound is
+  synthesised with WebAudio — no assets, no network requests.
+
+## Source layout
+
+Plain ES modules under `game/src/`, no library:
+
+- `config-terrain-and-classes.js` — stage layout, terrain rules, hero and enemy classes, boons
+- `maps-and-campaign.js` — the three maps, objectives and enemy rosters
+- `battle-state-and-rules.js` — initiative queue, Dijkstra movement, forecasts with cover/height/flanking, counterattacks, specials, status, win/lose
+- `enemy-ai.js` — scores every reachable tile and shot: damage, kills, cover, ember danger, counter risk
+- `render-board-and-units.js` — painted terrain, range overlays, a distinct silhouette per class
+- `render-panels-and-overlays.js` — turn order, unit card, forecast, buttons, battle log, title/boon/victory/help
+- `input-mouse-and-keys.js`, `sound-synth.js`, `seeded-random.js`, `screenshot-scenes.js`, `main-boot.js`
+
+`main.ts` (Node 22) hands the entry in: it copies `game/` and
+`screenshots/` to `/output` and writes `dossier.json` with the vendored
+`vendor/makefun-game.ts`, unchanged from the kit. Screenshots are real
+renders of the game's own `?shot=` scenes in headless Chromium.
+
+MIT licensed — see `LICENSE`.
