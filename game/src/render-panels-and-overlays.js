@@ -102,6 +102,15 @@ export function drawTurnOrder(ctx, g) {
     ctx.fillStyle = '#aab4c2';
     ctx.font = '11.5px system-ui, sans-serif';
     ctx.fillText(CLASS_OF(u).label, LEFT_X + 66, y + 33);
+    // Status glyphs sit in the fixed gap before the mini HP bar, so a
+    // long class label ("Cinder Goblin") can never run under the bar.
+    const status = `${u.burn ? '🔥' : ''}${u.guard ? '🛡' : ''}${u.cd ? `✦${u.cd}` : ''}`;
+    if (status) {
+      ctx.font = '10.5px system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(status, LEFT_X + 146, y + 33);
+      ctx.textAlign = 'left';
+    }
     // Mini HP.
     const frac = Math.max(0, u.hp / u.maxHp);
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -196,11 +205,21 @@ export function drawForecast(ctx, g) {
     } else {
       const victims = g.units.filter((u) => u.alive && u.team === 'enemy' &&
         Math.abs(u.x - g.hover.x) + Math.abs(u.y - g.hover.y) <= 1);
+      // Per-victim forecast, same numbers the blast will roll with:
+      // hit %, damage, HP left, and whether it kills or sets Burning.
+      const dmgMod = active.cls === 'mage' ? -1 : -2;
+      ctx.font = '12.5px system-ui, sans-serif';
       wrap(ctx, victims.length
-        ? `Catches: ${victims.map((v) => `${v.name} (${v.hp} HP)`).join(', ')}`
-        : 'Catches nobody — pick a tile beside a foe.', RIGHT_X + 14, 298, RIGHT_W - 28, 17, 1);
+        ? victims.map((v) => {
+            const f = forecast(g, active, v, dmgMod);
+            return `${v.name} ${f.hit}% ${f.dmg}dmg ${v.hp}→${Math.max(0, v.hp - f.dmg)}HP${f.kills ? ' KILLS' : ''}`;
+          }).join('  |  ')
+        : 'Catches nobody — pick a tile beside a foe.', RIGHT_X + 14, 298, RIGHT_W - 28, 17, 2);
       ctx.fillStyle = '#9aa4b2';
-      wrap(ctx, CLASS_OF(active).specialBlurb, RIGHT_X + 14, 320, RIGHT_W - 28, 16, 1);
+      wrap(ctx, active.cls === 'mage'
+        ? 'Survivors catch Burning (−3 at their turn). No counter.'
+        : 'No counterattack from anyone caught in the volley.',
+        RIGHT_X + 14, 334, RIGHT_W - 28, 16, 1);
     }
     return;
   }
@@ -212,9 +231,9 @@ export function drawForecast(ctx, g) {
     ctx.font = '14px system-ui, sans-serif';
     if (inRange) {
       const f = forecast(g, active, hovered);
-      ctx.fillStyle = '#ffd76a';
+      ctx.fillStyle = f.kills ? '#8affa0' : '#ffd76a';
       ctx.font = 'bold 17px Georgia, serif';
-      ctx.fillText(`${f.hit}% to hit · ${f.dmg} damage${f.kills ? ' · KILLS' : ''}`, RIGHT_X + 14, 300);
+      ctx.fillText(`${f.hit}% to hit · ${f.dmg} damage · ${hovered.name} ${hovered.hp}→${Math.max(0, hovered.hp - f.dmg)} HP${f.kills ? ' · KILLS' : ''}`, RIGHT_X + 14, 300);
       ctx.fillStyle = '#d8d2c4';
       ctx.font = '13px system-ui, sans-serif';
       const notes = [];
@@ -222,11 +241,16 @@ export function drawForecast(ctx, g) {
       if (f.flank) notes.push('flanked +2 dmg');
       if (f.height) notes.push('high ground +1');
       if (hovered.guard) notes.push('guarded -4');
+      if (hovered.burn) notes.push('burning: -3 at its turn');
       ctx.fillText(notes.length ? notes.join('  ·  ') : 'clean shot, no modifiers', RIGHT_X + 14, 320);
-      ctx.fillStyle = f.counter ? '#ff9a8a' : '#8affa0';
-      ctx.fillText(f.counter
-        ? `Counter: ${f.counter.hit}% for ${f.counter.dmg} damage`
-        : 'No counterattack — safe shot', RIGHT_X + 14, 338);
+      const counterKills = f.counter && !f.kills && f.counter.dmg >= active.hp;
+      ctx.fillStyle = counterKills ? '#ff6a5a' : f.counter && !f.kills ? '#ff9a8a' : '#8affa0';
+      ctx.font = counterKills ? 'bold 13.5px system-ui, sans-serif' : '13px system-ui, sans-serif';
+      ctx.fillText(f.kills
+        ? 'No counterattack — the killing blow ends it'
+        : f.counter
+          ? `Counter: ${f.counter.hit}% for ${f.counter.dmg} · ${active.name} ${active.hp}→${Math.max(0, active.hp - f.counter.dmg)} HP${counterKills ? ' — LETHAL, do not trade!' : ''}`
+          : 'No counterattack — safe shot', RIGHT_X + 14, 338);
     } else {
       ctx.fillStyle = '#d8d2c4';
       ctx.fillText(`${active.name} strikes at range ${active.minR}–${active.maxR}; ${hovered.name} is ${d} away.`, RIGHT_X + 14, 300);
@@ -310,7 +334,7 @@ export function promptText(g) {
   if (g.screen === 'defeat') return 'The banner falls… Press R to try again.';
   if (!active) return '';
   if (active.team === 'enemy') return `${active.name} is moving… watch the horde.`;
-  if (g.mode === 'move') return `${active.name} (${active.ap} AP): click a blue tile to move — or 2 Attack · 3 Special · E End.`;
+  if (g.mode === 'move') return `${active.name} (${active.ap} AP): click a blue tile to move — ⚔ keeps a shot from there.`;
   if (g.mode === 'attack') return `${active.name} (${active.ap} AP): click a bracketed foe to strike. Hover for the forecast.`;
   if (g.mode === 'special') {
     const kind = specialKind(active);
@@ -478,7 +502,7 @@ export function drawOverlays(ctx, g) {
       'move, attack and special in any order, even move twice. E ends early.',
       '',
       'MOVEMENT — blue tiles are reachable; forests and hills cost 2 to enter,',
-      'rivers and ruin walls block. The dotted line previews your path.',
+      'rivers and ruin walls block. ⚔ marks tiles that keep a shot after moving.',
       '',
       'COMBAT — red tiles are weapon range. Hover a foe for the forecast:',
       'hit %, damage, and whether they counter. Cover (trees, gate stones)',

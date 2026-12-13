@@ -321,7 +321,11 @@ export function specialReady(g, unit) {
     return g.units.some((u) => u.alive && u.team !== unit.team && manhattan(unit, u) === 1);
   }
   const [lo, hi] = specialRange(unit);
-  if (kind === 'ally') return true;
+  // Mend is only offered when a wounded ally is actually in reach, so
+  // the button never invites spending an action (and the cooldown) on
+  // a full-health squad.
+  if (kind === 'ally') return g.units.some((u) => u.alive && u.team === unit.team &&
+    u.hp < u.maxHp && manhattan(unit, u) <= hi);
   if (kind === 'tile') return true;
   return g.units.some((u) => u.alive && u.team !== unit.team &&
     manhattan(unit, u) >= lo && manhattan(unit, u) <= hi);
@@ -355,6 +359,10 @@ export function doSpecial(g, unit, target) {
     }
   } else if (kind === 'ally') {
     if (!target || target.team !== unit.team || manhattan(unit, target) > 3) return false;
+    if (target.hp >= target.maxHp) {
+      say(g, `${target.name} is already at full health — Mend held.`, '#9aa4b2');
+      return false;
+    }
     say(g, `${unit.name} mends ${target.name}.`, '#8affa0');
     heal(g, target, 14, 'Mend');
     g.sfx?.('heal');

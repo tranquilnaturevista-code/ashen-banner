@@ -220,6 +220,28 @@ function drawOverlays(ctx, g) {
       rr(ctx, tx, ty, TILE - 4, TILE - 4, 7); ctx.fill();
       ctx.strokeStyle = 'rgba(150,210,255,0.75)';
       ctx.lineWidth = 1.4; ctx.stroke();
+      // Gold ⚔: a foe would be in weapon range from this tile, so the
+      // move keeps an attack for the second action. Planning at a glance.
+      const keepsShot = u.ap >= 2 && g.units.some((t) => t.alive && t.team !== u.team &&
+        Math.abs(node.x - t.x) + Math.abs(node.y - t.y) >= u.minR &&
+        Math.abs(node.x - t.x) + Math.abs(node.y - t.y) <= u.maxR);
+      if (keepsShot) {
+        ctx.fillStyle = 'rgba(36,26,8,0.82)';
+        ctx.beginPath(); ctx.arc(tx + TILE - 13, ty + 11, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#e8b64c'; ctx.lineWidth = 1.4; ctx.stroke();
+        // Crossed blades drawn by hand: the ⚔ glyph is missing or
+        // hair-thin in some desktop fonts and read as a plain X.
+        const bx = tx + TILE - 13, by = ty + 11;
+        ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(bx - 4.5, by + 4.5); ctx.lineTo(bx + 4.5, by - 4.5);
+        ctx.moveTo(bx + 4.5, by + 4.5); ctx.lineTo(bx - 4.5, by - 4.5);
+        ctx.stroke();
+        ctx.fillStyle = '#ffe9a8';
+        for (const [gx, gy] of [[-5, 5], [5, 5]]) {
+          ctx.beginPath(); ctx.arc(bx + gx, by + gy, 1.6, 0, Math.PI * 2); ctx.fill();
+        }
+      }
     }
     // Path preview to the hovered / cursor tile.
     const target = g.hover || g.cursor;
