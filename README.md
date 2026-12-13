@@ -24,14 +24,18 @@ http://localhost:8080). No network, no install, no build step.
   **2 actions** — move, attack and special in any order, even move twice.
   **E** ends a turn early.
 - **Move (1):** blue tiles are reachable (forests and hills cost 2, rivers
-  and ruin walls block); the dotted line previews the path. Click to go.
+  and ruin walls block); the dotted line previews the path, and a gold
+  **⚔** marks tiles that keep a shot for your second action. Click to go.
 - **Attack (2):** red tiles are weapon range. Hover a foe for the
-  **forecast** — hit %, damage, kill or not, and the counterattack you
-  will eat. Cover cuts hit chance, flanking adds +2 damage, archers
+  **forecast** — hit %, damage, the foe's HP after the blow (KILLS or
+  not), and the counterattack you will eat, including a lethal-trade
+  warning. Cover cuts hit chance, flanking adds +2 damage, archers
   cannot shoot adjacent foes.
 - **Special (3):** Shield Wall guards Branna and her neighbours; Volley
-  and Fireball strike a cross of tiles (the preview shows who burns);
-  Mend heals an ally. Specials cool down over turns.
+  and Fireball strike a cross of tiles (the preview forecasts hit %,
+  damage and HP left for everyone caught); Mend heals a wounded ally
+  and is only offered when one is in reach. Specials cool down over
+  turns, and the turn order shows 🔥/🛡/✦ status at a glance.
 - **The horde thinks:** goblins flank, archers keep their distance and
   take cover, cultists hex the healthy, and everyone finishes your
   wounded. Enemy turns resolve one readable action at a time, logged.
