@@ -1,6 +1,7 @@
 // Player input: mouse for tiles, buttons and boon cards; keyboard
 // for everything (WASD/arrows move a cursor, Enter confirms, 1/2/3
-// pick an action, E ends the turn, H help, M sound, R restart).
+// pick an action, E ends the turn and braces, T toggles the horde
+// threat wash, H help, M sound, R restart).
 //
 // This module owns no rules. It translates gestures into calls on
 // battle-state-and-rules (doMove / doAttack / doSpecial / endTurn /
@@ -205,6 +206,13 @@ export function attachInput(canvas, g) {
     }
     if (code === 'KeyM') {
       g.muted = !g.muted;
+      return;
+    }
+    if (code === 'KeyT') {
+      // Threat wash is view state only: toggling it never spends
+      // an action and works even while the horde is acting, so a
+      // player can plan the next hero turn during the enemy phase.
+      g.showThreat = !g.showThreat;
       return;
     }
     if (code === 'Escape') {

@@ -95,13 +95,19 @@ export const ENEMY_CLASSES = {
 export const CLASS_OF = (unit) =>
   unit.team === 'hero' ? HERO_CLASSES[unit.cls] : ENEMY_CLASSES[unit.cls];
 
+// Bracing: ending a turn with an action unspent sets your feet.
+// A braced unit takes this much less damage (and deals a weaker
+// counter) until its next turn — the reward for not overextending,
+// and the reason "End turn" is a real decision, not a surrender.
+export const BRACE_DEF = 2;
+
 // Action buttons on the right panel (shared by renderer and input).
 export function actionButtons() {
   const labels = [
     ['move', '1  Move'],
     ['attack', '2  Attack'],
     ['special', '3  Special'],
-    ['end', 'E  End turn'],
+    ['end', 'E  End / Brace'],
   ];
   return labels.map(([id, label], i) => ({
     id, label,
@@ -117,4 +123,5 @@ export const UPGRADE_POOL = [
   { id: 'boots', name: 'Wayfarer Boots', blurb: 'Every hero +1 movement point.' },
   { id: 'banner', name: 'Banner of Dawn', blurb: 'Every hero +10% hit chance; specials cool down 1 turn faster.' },
   { id: 'vigor', name: 'Second Wind', blurb: 'Heal the whole squad to full before the next map.' },
+  { id: 'aegis', name: 'Aegis Drill', blurb: 'Bracing now turns aside 4 damage instead of 2, for every hero.' },
 ];

@@ -2,7 +2,7 @@
 // terrain costs), hit/damage forecasts with cover, height and flanking,
 // counterattacks, specials, status effects, win/lose and the campaign.
 
-import { COLS, ROWS, TERRAIN, HERO_CLASSES, ENEMY_CLASSES, CLASS_OF, UPGRADE_POOL, inBoard, manhattan, tileCenter } from './config-terrain-and-classes.js';
+import { COLS, ROWS, TERRAIN, HERO_CLASSES, ENEMY_CLASSES, CLASS_OF, UPGRADE_POOL, BRACE_DEF, inBoard, manhattan, tileCenter } from './config-terrain-and-classes.js';
 import { MAPS, HERO_ROSTER } from './maps-and-campaign.js';
 import { clamp } from './seeded-random.js';
 
@@ -14,9 +14,9 @@ export function createGame(rng) {
     units: [], queue: [], activeId: null, mode: 'move',
     cursor: { x: 1, y: 4 }, hover: null, help: false, muted: false,
     log: [], floaters: [], particles: [], projectiles: [],
-    banner: null, time: 0, aiTimer: 0, shot: false,
-    bonuses: { atk: 0, def: 0, move: 0, hit: 0, cd: 0, maxHp: 0 },
-    carriedHp: null, upgradeOptions: [], stats: { kills: 0, damage: 0, rounds: 0 },
+    banner: null, time: 0, aiTimer: 0, shot: false, showThreat: false,
+    bonuses: { atk: 0, def: 0, move: 0, hit: 0, cd: 0, maxHp: 0, brace: 0 },
+    carriedHp: null, upgradeOptions: [], stats: { kills: 0, damage: 0, rounds: 0, heals: 0 },
     grade: '', sfx: null,
   };
   loadMap(g, 0);
@@ -24,9 +24,9 @@ export function createGame(rng) {
 }
 
 export function startCampaign(g) {
-  g.bonuses = { atk: 0, def: 0, move: 0, hit: 0, cd: 0, maxHp: 0 };
+  g.bonuses = { atk: 0, def: 0, move: 0, hit: 0, cd: 0, maxHp: 0, brace: 0 };
   g.carriedHp = null;
-  g.stats = { kills: 0, damage: 0, rounds: 0 };
+  g.stats = { kills: 0, damage: 0, rounds: 0, heals: 0 };
   loadMap(g, 0);
   g.screen = 'battle';
 }
@@ -42,7 +42,7 @@ function makeUnit(team, cls, name, x, y, bonuses) {
     def: c.def + (team === 'hero' ? bonuses.def : 0),
     move: c.move + (team === 'hero' ? bonuses.move : 0),
     minR: c.minR, maxR: c.maxR, speed: c.speed,
-    ap: 0, cd: 0, burn: 0, guard: false, alive: true, flash: 0, lunge: 0,
+    ap: 0, cd: 0, burn: 0, guard: false, braced: false, alive: true, flash: 0, lunge: 0,
   };
 }
 
@@ -118,6 +118,7 @@ function beginTurn(g, first = false) {
   if (!u) return;
   u.ap = 2;
   u.guard = false;
+  u.braced = false; // the brace held through the enemy turns; now act
   if (u.cd > 0) u.cd--;
   g.cursor = { x: u.x, y: u.y };
   if (!first) say(g, `${u.name}'s turn.`, u.team === 'hero' ? '#9fd0ff' : '#ff9a8a');
@@ -139,9 +140,25 @@ function beginTurn(g, first = false) {
 
 export function endTurn(g) {
   const u = activeUnit(g);
-  if (u) u.ap = 0;
+  if (u) {
+    // Ending early is bracing: unspent actions become footing.
+    // A unit that spent both actions gets nothing — it committed.
+    if (u.alive && u.ap > 0 && g.screen === 'battle') {
+      u.braced = true;
+      floater(g, u.x, u.y, 'BRACED', '#9fd0ff');
+      say(g, `${u.name} braces (-${braceDef(g, u)} damage taken until next turn).`, '#9fd0ff');
+      g.sfx?.('guard');
+    }
+    u.ap = 0;
+  }
   g.queue.shift();
   if (g.screen === 'battle') beginTurn(g);
+}
+
+// How much damage this unit's brace turns aside. Heroes can deepen
+// it with the Aegis Drill boon; the horde braces at the base rate.
+export function braceDef(g, unit) {
+  return unit.braced ? BRACE_DEF + (unit.team === 'hero' ? g.bonuses.brace : 0) : 0;
 }
 
 function spendAp(g, u) {
@@ -189,6 +206,25 @@ export function attackTargets(g, unit) {
     manhattan(unit, u) >= unit.minR && manhattan(unit, u) <= unit.maxR);
 }
 
+// Every tile the horde could strike on its next activation: each
+// foe's reachable tiles, widened by its weapon range. This is the
+// honest danger map behind the T overlay — it assumes one move
+// then one attack, which is exactly how the AI spends its 2 AP,
+// so a hero ending a turn outside the wash cannot be hit next turn
+// (specials aside). Keys are "x,y" for O(1) lookup while painting.
+export function threatTiles(g) {
+  const danger = new Set();
+  for (const foe of living(g, 'enemy')) {
+    for (const node of reachableTiles(g, foe).values()) {
+      for (let x = 0; x < COLS; x++) for (let y = 0; y < ROWS; y++) {
+        const d = Math.abs(node.x - x) + Math.abs(node.y - y);
+        if (d >= foe.minR && d <= foe.maxR) danger.add(`${x},${y}`);
+      }
+    }
+  }
+  return danger;
+}
+
 // Flanking: an ally of the attacker stands on the opposite side.
 export function isFlanking(g, att, def) {
   const dx = Math.sign(def.x - att.x), dy = Math.sign(def.y - att.y);
@@ -205,17 +241,20 @@ export function forecast(g, att, def, dmgMod = 0) {
   const hit = clamp(90 - cover + height * 10 + (flank ? 10 : 0) +
     (att.team === 'hero' ? g.bonuses.hit : 0), 35, 100);
   const dmg = Math.max(1, att.atk + dmgMod + height + (flank ? 2 : 0) -
-    def.def - terrainAt(g, def.x, def.y).def - (def.guard ? 4 : 0));
+    def.def - terrainAt(g, def.x, def.y).def - (def.guard ? 4 : 0) - braceDef(g, def));
   let counter = null;
   const d = manhattan(att, def);
   if (d >= def.minR && d <= def.maxR) {
     const cCover = terrainAt(g, att.x, att.y).cover;
     counter = {
       hit: clamp(85 - cCover, 35, 100),
-      dmg: Math.max(1, Math.ceil((def.atk - att.def - terrainAt(g, att.x, att.y).def - (att.guard ? 4 : 0)) * 0.7)),
+      dmg: Math.max(1, Math.ceil((def.atk - att.def - terrainAt(g, att.x, att.y).def - (att.guard ? 4 : 0) - braceDef(g, att)) * 0.7)),
     };
   }
-  return { hit, dmg, counter, flank, cover, height: !!height, kills: dmg >= def.hp };
+  return {
+    hit, dmg, counter, flank, cover, height: !!height, kills: dmg >= def.hp,
+    braced: braceDef(g, def), guarded: def.guard ? 4 : 0,
+  };
 }
 
 function hurt(g, u, amount, source, silent = false) {
@@ -240,6 +279,7 @@ function heal(g, u, amount, source) {
   const real = Math.min(amount, u.maxHp - u.hp);
   if (real <= 0) return;
   u.hp += real;
+  if (u.team === 'hero') g.stats.heals += real;
   floater(g, u.x, u.y, `+${real}`, '#8affa0');
   burst(g, u.x, u.y, '#8affa0', 10, 50);
   say(g, `${u.name} recovers ${real} HP (${source}).`, '#8affa0');
@@ -426,6 +466,7 @@ export function chooseUpgrade(g, option) {
   if (option.id === 'boots') g.bonuses.move += 1;
   if (option.id === 'banner') { g.bonuses.hit += 10; g.bonuses.cd += 1; }
   if (option.id === 'vigor') g.carriedHp = null;
+  if (option.id === 'aegis') g.bonuses.brace += 2;
   say(g, `Boon chosen: ${option.name}.`, '#e8b64c');
   loadMap(g, g.mapIdx + 1);
   g.screen = 'battle';

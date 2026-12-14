@@ -33,11 +33,12 @@ const SCENES = {
   cover: {
     map: null, // the campaign already starts on map 1
     round: 2,
+    showThreat: true, // the red wash + corner marks are part of the pitch
     roster: [
       ['Ser Branna', 5, 4, 27, { guard: true }],
       ['Wren', 4, 2, 24],
       ['Ilse', 4, 6, 19],
-      ['Brother Tam', 3, 5, 26],
+      ['Brother Tam', 3, 5, 26, { braced: true }],
       ['Skrit', 7, 3, 9, { burn: 1 }],
       ['Ghorza', 7, 5, 22],
       ['Nix', 8, 6, 16],
@@ -48,6 +49,7 @@ const SCENES = {
       ['Ser Branna raises the Shield Wall.', HERO_TURN],
       ['Ilse looses Fireball — Skrit is Burning!', SPELL],
       ['Ghorza hits Ser Branna for 3 (guarded).'],
+      ['Brother Tam braces (-2 damage taken).', HERO_TURN],
       ["Wren's turn.", HERO_TURN],
     ],
     actor: 'Wren',
@@ -168,7 +170,7 @@ function stageVictory(g) {
       unit.hp = 0;
     }
   }
-  g.stats = { kills: 17, damage: 286, rounds: 13 };
+  g.stats = { kills: 17, damage: 286, rounds: 13, heals: 74 };
   g.grade = 'S';
   g.screen = 'victory';
   g.banner = null;
@@ -199,6 +201,7 @@ export function setupShot(g, name) {
     g.screen = 'battle'; // loadMap may leave an upgrade/victory screen
   }
   g.round = scene.round;
+  g.showThreat = Boolean(scene.showThreat);
 
   let actor = null;
   for (const row of scene.roster) {

@@ -5,7 +5,7 @@
 import { BOARD_X, BOARD_Y, COLS, ROWS, TILE, CLASS_OF, tileCenter } from './config-terrain-and-classes.js';
 import {
   activeUnit, attackTargets, reachableTiles, specialKind, specialRange,
-  terrainChar, unitAt,
+  terrainChar, threatTiles, unitAt,
 } from './battle-state-and-rules.js';
 import { tileHash } from './seeded-random.js';
 
@@ -208,8 +208,31 @@ function brackets(ctx, x, y, color, inset = 3, len = 13, width = 3) {
 
 function drawOverlays(ctx, g) {
   const u = activeUnit(g);
-  if (g.screen !== 'battle' || !u || u.team !== 'hero') return;
+  if (g.screen !== 'battle' || !u) return;
   const pulse = 0.5 + Math.sin(g.time * 4) * 0.18;
+
+  // Threat wash (T): every tile the horde can strike next turn,
+  // painted under the move/attack overlays so planning colours
+  // still read on top; the corner triangle keeps it legible even
+  // where the blue move wash covers the red.
+  if (g.showThreat) {
+    const danger = threatTiles(g);
+    for (const key of danger) {
+      const [x, y] = key.split(',').map(Number);
+      const [tx, ty] = tileRect(x, y, 1);
+      ctx.fillStyle = 'rgba(224,74,58,0.16)';
+      rr(ctx, tx, ty, TILE - 2, TILE - 2, 6); ctx.fill();
+      ctx.fillStyle = 'rgba(255,120,90,0.85)';
+      ctx.beginPath();
+      ctx.moveTo(tx + TILE - 14, ty + 2);
+      ctx.lineTo(tx + TILE - 2, ty + 2);
+      ctx.lineTo(tx + TILE - 2, ty + 14);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  // Move/attack planning overlays belong to the acting hero only;
+  // the threat wash above stays up through the enemy phase.
+  if (u.team !== 'hero') return;
 
   if (g.mode === 'move') {
     const reach = reachableTiles(g, u);
@@ -487,6 +510,30 @@ function drawUnitOnBoard(ctx, g, unit) {
   if (unit.guard) {
     ctx.font = '12px Georgia, serif';
     ctx.fillText('🛡', unit.px - 24, y + 6);
+  }
+  if (unit.braced) {
+    // Set feet: a pale chevron under the figure, distinct from
+    // Shield Wall's shield so the two defences never blur.
+    ctx.strokeStyle = 'rgba(159,208,255,0.95)';
+    ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(unit.px - 10, unit.py + 24);
+    ctx.lineTo(unit.px, unit.py + 18);
+    ctx.lineTo(unit.px + 10, unit.py + 24);
+    ctx.stroke();
+  }
+  if (unit.cls === 'warlord') {
+    // The objective wears its own banner marker, so "defeat
+    // Vesskar" is findable at a glance on a crowded gate.
+    ctx.fillStyle = '#e04a3a';
+    ctx.font = 'bold 15px Georgia, serif';
+    ctx.fillText('⚑', unit.px + 22, unit.py - 30 + Math.sin(g.time * 3) * 2);
+  }
+  if (frac <= 0.28) {
+    // A slow red pulse on the ring of anyone one hit from falling.
+    ctx.strokeStyle = `rgba(255,90,70,${0.45 + Math.sin(g.time * 5) * 0.3})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(unit.px, unit.py + 18, 24, 9, 0, 0, Math.PI * 2); ctx.stroke();
   }
   if (active) {
     for (let i = 0; i < 2; i++) {

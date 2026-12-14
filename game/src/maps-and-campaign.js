@@ -14,7 +14,7 @@ export const MAPS = [
     id: 'ford',
     title: 'I. Emberwood Ford',
     objective: 'Rout the raiding party',
-    intro: 'Raiders hold the ford. Cross the bridge, use the trees, and break them.',
+    intro: 'Raiders hold the ford. Cross the bridge, use the trees, press T to see their reach, and brace (E) rather than overextend.',
     theme: { sky: '#1d2b26', ground: '#3d5a3a', groundAlt: '#46663f', accent: '#e8b64c' },
     terrain: [
       '....fw..f...',
@@ -70,8 +70,8 @@ export const MAPS = [
   {
     id: 'gate',
     title: 'III. The Ashen Gate',
-    objective: 'Defeat Warlord Vesskar',
-    intro: 'Vesskar holds the gate stones above the ember vents. Break him and the horde breaks with him.',
+    objective: 'Defeat Warlord Vesskar (⚑)',
+    intro: 'Vesskar holds the gate stones above the ember vents. Flank him, brace through his slam turns, and the horde breaks with him.',
     theme: { sky: '#2b1a16', ground: '#5a4038', groundAlt: '#66483e', accent: '#e04a3a' },
     terrain: [
       '..f...e..f..',

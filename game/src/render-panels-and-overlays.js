@@ -205,7 +205,7 @@ export function drawTurnOrder(ctx, g) {
     // Status glyphs (Burning / Guarded / special cooldown) sit in
     // the fixed gap before the mini HP bar, right-aligned, so a
     // long class label like "Cinder Goblin" can never run under it.
-    const status = `${u.burn ? '🔥' : ''}${u.guard ? '🛡' : ''}${u.cd ? `✦${u.cd}` : ''}`;
+    const status = `${u.burn ? '🔥' : ''}${u.guard ? '🛡' : ''}${u.braced ? '⌃' : ''}${u.cd ? `✦${u.cd}` : ''}`;
     if (status) {
       ctx.font = font(10.5);
       ctx.textAlign = 'right';
@@ -271,7 +271,7 @@ export function drawUnitCard(ctx, g) {
   ctx.fillStyle = FADED;
   ctx.font = font(14);
   const subtitle = `${cls.label}${isActive ? '  ·  acting now' : ''}`
-    + `${u.burn ? '  ·  🔥 Burning' : ''}${u.guard ? '  ·  🛡 Guarded' : ''}`;
+    + `${u.burn ? '  ·  🔥 Burning' : ''}${u.guard ? '  ·  🛡 Guarded' : ''}${u.braced ? '  ·  ⌃ Braced' : ''}`;
   ctx.fillText(subtitle, RIGHT_X + 100, 126);
 
   hpBar(ctx, RIGHT_X + 100, 136, 216, 17, u, 6);
@@ -379,6 +379,7 @@ function drawDuelForecast(ctx, g, active, hovered) {
   if (f.flank) notes.push('flanked +2 dmg');
   if (f.height) notes.push('high ground +1');
   if (hovered.guard) notes.push('guarded -4');
+  if (f.braced) notes.push(`braced -${f.braced}`);
   if (hovered.burn) notes.push('burning: -3 at its turn');
   ctx.fillStyle = BODY;
   ctx.font = font(13);
@@ -465,7 +466,9 @@ export function drawButtons(ctx, g) {
     } else if (button.id === 'move') {
       sub = heroTurn ? `${active.move} movement` : '';
     } else if (button.id === 'end') {
-      sub = heroTurn ? `${active.ap} AP left` : '';
+      // Ending with AP unspent braces: say so on the button itself,
+      // where the decision is actually made.
+      sub = heroTurn ? (active.ap > 0 ? `${active.ap} AP → brace` : 'no AP left') : '';
     }
     const selected = heroTurn && g.mode === button.id;
 
@@ -528,7 +531,7 @@ export function promptText(g) {
   if (!active) return '';
   if (active.team === 'enemy') return `${active.name} is moving… watch the horde.`;
   if (g.mode === 'move') {
-    return `${active.name} (${active.ap} AP): click a blue tile to move — ⚔ keeps a shot from there.`;
+    return `${active.name} (${active.ap} AP): click a blue tile to move — ⚔ keeps a shot · T shows horde threat.`;
   }
   if (g.mode === 'attack') {
     return `${active.name} (${active.ap} AP): click a bracketed foe to strike. Hover for the forecast.`;
@@ -558,7 +561,7 @@ export function drawBottomBar(ctx, g) {
   ctx.fillStyle = MUTED;
   ctx.font = font(13);
   ctx.fillText(
-    'Mouse or WASD/arrows + Enter · 1 Move · 2 Attack · 3 Special · E End turn · H Help · M Sound · R Restart',
+    'Mouse or WASD/arrows + Enter · 1 Move · 2 Attack · 3 Special · E End/Brace · T Threat · H Help · M Sound · R Restart',
     34, 694,
   );
 
@@ -713,7 +716,7 @@ function drawEndScreen(ctx, g) {
   ctx.fillStyle = BODY;
   ctx.font = font(16.5);
   ctx.fillText(
-    `Foes felled ${g.stats.kills}   ·   Damage dealt ${g.stats.damage}   ·   Rounds fought ${g.stats.rounds + g.round}`,
+    `Foes felled ${g.stats.kills}   ·   Damage dealt ${g.stats.damage}   ·   Healing ${g.stats.heals ?? 0}   ·   Rounds fought ${g.stats.rounds + g.round}`,
     W / 2, 478,
   );
 
@@ -730,10 +733,10 @@ function drawEndScreen(ctx, g) {
 
 const HELP_LINES = [
   'TURN ORDER — units act fastest first (left panel). Each gets 2 actions:',
-  'move, attack and special in any order, even move twice. E ends early.',
-  '',
+  'move, attack and special in any order. E ends early and BRACES: -2 damage',
+  'taken until your next turn. Spending both actions leaves you open.',
   'MOVEMENT — blue tiles are reachable; forests and hills cost 2 to enter,',
-  'rivers and ruin walls block. ⚔ marks tiles that keep a shot after moving.',
+  'rivers and ruin walls block. ⚔ keeps a shot; T paints horde threat tiles.',
   '',
   'COMBAT — red tiles are weapon range. Hover a foe for the forecast:',
   'hit %, damage, and whether they counter. Cover (trees, gate stones)',
@@ -749,7 +752,8 @@ const HELP_LINES = [
   'CAMPAIGN — win a map, choose a boon, fight on. Wounds partly carry;',
   'the fallen return at 40%. Defeat Vesskar on the third map to win.',
   '',
-  'KEYS — WASD/arrows + Enter, 1/2/3 actions, E end, H help, M sound, R restart.',
+  'KEYS — WASD/arrows + Enter, 1/2/3 actions, E end/brace, T threat, H help,',
+  'M sound, R restart. A red ring means one hit from falling — mend or brace.',
 ];
 
 function drawHelp(ctx) {
@@ -761,7 +765,7 @@ function drawHelp(ctx) {
   ctx.fillText('How to hold the gate', 336, 146);
   ctx.fillStyle = '#e6dfd0';
   ctx.font = font(15.5);
-  HELP_LINES.forEach((line, i) => ctx.fillText(line, 336, 182 + i * 21));
+  HELP_LINES.forEach((line, i) => ctx.fillText(line, 336, 178 + i * 19.5));
   ctx.fillStyle = MUTED;
   ctx.fillText('Press H or Esc to close.', 336, 604);
 }
