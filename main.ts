@@ -24,9 +24,10 @@
 // by name is the cover. Ours are real renders of the game's own
 // ?shot= scenes (see game/src/screenshot-scenes.js).
 
+import { createHash } from 'node:crypto';
 import {
   closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync,
-  readdirSync, readSync, writeFileSync,
+  readFileSync, readdirSync, readSync, writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,7 +66,16 @@ copyIntoOutput('game');
 copyIntoOutput('screenshots');
 
 try {
-  writeFileSync(join(outputDir, 'dossier.json'), buildDossier(outputDir, caps));
+  const dossier = buildDossier(outputDir, caps);
+  writeFileSync(join(outputDir, 'dossier.json'), dossier);
+  // A grader run ignores stdout, but a local hand-in should say
+  // what was packed — and warn, without failing, when two
+  // screenshots are byte-identical: four slots, one picture twice
+  // is a wasted chance to show the game, never a refusal.
+  console.log(handInSummary(outputDir, dossier));
+  for (const warning of duplicateScreenshotWarnings(outputDir)) {
+    console.error(`warning: ${warning}`);
+  }
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at the first problem it meets. A grader run
@@ -276,4 +286,51 @@ function refusalReport(dir: string, caps: DossierCaps, err: Error): string {
     ...refusals.map((line) => `  ${line}`),
     `(buildDossier stopped at the first it met: ${err.message})`,
   ].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Hand-in summary: what a successful local run packed, in one line —
+// dossier size against its cap, screenshot count, game file count.
+// Counts come from the same walk the refusal report uses, so the
+// numbers can never disagree with the checks above.
+// ---------------------------------------------------------------------------
+
+function handInSummary(dir: string, dossier: string): string {
+  const refusals: string[] = [];
+  const shots = listOrRefuse(join(dir, 'screenshots'), 'screenshots/', refusals)
+    .filter((entry) => entry.isFile() && !entry.name.startsWith('.'));
+  let gameFiles = 0;
+  const pending = [join(dir, 'game')];
+  while (pending.length > 0) {
+    const current = pending.pop() as string;
+    for (const entry of listOrRefuse(current, 'game/', refusals)) {
+      if (entry.isDirectory()) pending.push(join(current, entry.name));
+      else if (entry.isFile()) gameFiles += 1;
+    }
+  }
+  const dossierBytes = Buffer.byteLength(dossier);
+  // Local formatter, not formatCount above: this runs from the
+  // top-level try block, before that const is initialised.
+  const fmt = (value: number): string => value.toLocaleString('en-US');
+  return `main.ts: dossier.json written (${fmt(dossierBytes)} bytes incl. `
+    + `screenshots; text cap ${fmt(caps.text_max_bytes)}), ${shots.length} screenshot(s), `
+    + `${fmt(gameFiles)} game file(s) in ${outputDir}`;
+}
+
+// Byte-identical screenshots, by SHA-256. Names only in the warning;
+// the images themselves are the entrant's business.
+function duplicateScreenshotWarnings(dir: string): string[] {
+  const refusals: string[] = [];
+  const byHash = new Map<string, string[]>();
+  for (const entry of listOrRefuse(join(dir, 'screenshots'), 'screenshots/', refusals)) {
+    if (!entry.isFile() || entry.name.startsWith('.')) continue;
+    const hash = createHash('sha256')
+      .update(readFileSync(join(dir, 'screenshots', entry.name)))
+      .digest('hex');
+    byHash.set(hash, [...(byHash.get(hash) ?? []), entry.name]);
+  }
+  return [...byHash.values()]
+    .filter((names) => names.length > 1)
+    .map((names) => `screenshots ${names.join(', ')} are identical — `
+      + 'each slot should show a different moment of the game');
 }

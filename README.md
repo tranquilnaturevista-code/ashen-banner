@@ -22,10 +22,15 @@ http://localhost:8080). No network, no install, no build step.
 
 - **Turn order:** fastest first, shown in the left panel. Each unit gets
   **2 actions** — move, attack and special in any order, even move twice.
-  **E** ends a turn early.
+  **E** ends a turn early and **braces**: unspent actions become footing,
+  −2 damage taken until your next turn (the Aegis Drill boon makes it −4).
+  Spending both actions leaves you open — sometimes the best second
+  action is not taking one.
 - **Move (1):** blue tiles are reachable (forests and hills cost 2, rivers
   and ruin walls block); the dotted line previews the path, and a gold
-  **⚔** marks tiles that keep a shot for your second action. Click to go.
+  **⚔** marks tiles that keep a shot for your second action. **T** paints
+  the horde's threat wash — every tile a foe can strike next turn after
+  moving — so you can end a turn knowing exactly who can reach you.
 - **Attack (2):** red tiles are weapon range. Hover a foe for the
   **forecast** — hit %, damage, the foe's HP after the blow (KILLS or
   not), and the counterattack you will eat, including a lethal-trade
@@ -36,15 +41,19 @@ http://localhost:8080). No network, no install, no build step.
   damage and HP left for everyone caught); Mend heals a wounded ally
   and is only offered when one is in reach. Specials cool down over
   turns, and the turn order shows 🔥/🛡/✦ status at a glance.
-- **The horde thinks:** goblins flank, archers keep their distance and
-  take cover, cultists hex the healthy, and everyone finishes your
-  wounded. Enemy turns resolve one readable action at a time, logged.
+- **The horde thinks:** goblins set up flanks opposite their packmates,
+  archers keep their distance, take cover and break contact when cornered
+  and bleeding, cultists hex the healthy, nobody clusters while Fireball
+  or Volley is ready, and everyone finishes your wounded — a cleric about
+  to Mend is target number one. Enemy turns resolve one readable action
+  at a time, logged.
 - **Campaign:** win a map, choose one of three boons (blades, plate,
-  boots, banner, second wind), fight on with wounds partly carried and
-  the fallen dragged back at 40%. Defeat Vesskar to win and take your
-  grade (S–C); lose the squad and the banner falls.
-- **Keys:** mouse, or WASD/arrows + Enter; **1/2/3** actions, **E** end
-  turn, **H** help, **M** sound, **R** restart. `?seed=N` replays a
+  boots, banner, second wind, aegis drill), fight on with wounds partly
+  carried and the fallen dragged back at 40%. Defeat Vesskar (marked ⚑)
+  to win and take your grade (S–C); lose the squad and the banner falls.
+- **Keys:** mouse, or WASD/arrows + Enter; **1/2/3** actions, **E** end/
+  brace, **T** threat wash, **H** help, **M** sound, **R** restart.
+  `?seed=N` replays a
   campaign exactly. All art is drawn in code and every sound is
   synthesised with WebAudio — no assets, no network requests.
 
