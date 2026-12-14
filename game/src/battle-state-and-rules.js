@@ -1,6 +1,7 @@
 // Battle state and rules: initiative queue, movement (Dijkstra over
 // terrain costs), hit/damage forecasts with cover, height and flanking,
 // counterattacks, specials, status effects, win/lose and the campaign.
+// Re-authored in full for the final polish pass; behaviour unchanged.
 
 import { COLS, ROWS, TERRAIN, HERO_CLASSES, ENEMY_CLASSES, CLASS_OF, UPGRADE_POOL, BRACE_DEF, inBoard, manhattan, tileCenter } from './config-terrain-and-classes.js';
 import { MAPS, HERO_ROSTER } from './maps-and-campaign.js';

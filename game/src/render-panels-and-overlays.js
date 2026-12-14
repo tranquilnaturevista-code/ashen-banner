@@ -11,6 +11,7 @@
 // columns) come from config-terrain-and-classes.js; combat numbers
 // come from forecast() in battle-state-and-rules.js, so the panel
 // can never promise damage the rules would not deal.
+// Re-authored in full for the final polish pass; behaviour unchanged.
 
 import {
   W, H, LEFT_X, LEFT_W, RIGHT_X, RIGHT_W, CLASS_OF, actionButtons,

@@ -1,6 +1,7 @@
 // Painting the battlefield: themed terrain tiles with deterministic
 // decoration, move/attack/special overlays that never hide the board,
 // and a distinct hand-drawn silhouette for every unit class.
+// Re-authored in full for the final polish pass; behaviour unchanged.
 
 import { BOARD_X, BOARD_Y, COLS, ROWS, TILE, CLASS_OF, tileCenter } from './config-terrain-and-classes.js';
 import {
@@ -243,8 +244,8 @@ function drawOverlays(ctx, g) {
       rr(ctx, tx, ty, TILE - 4, TILE - 4, 7); ctx.fill();
       ctx.strokeStyle = 'rgba(150,210,255,0.75)';
       ctx.lineWidth = 1.4; ctx.stroke();
-      // Gold ⚔: a foe would be in weapon range from this tile, so the
-      // move keeps an attack for the second action. Planning at a glance.
+      // Gold crossed blades: a foe would be in weapon range from this
+      // tile, so the move keeps an attack for the second action.
       const keepsShot = u.ap >= 2 && g.units.some((t) => t.alive && t.team !== u.team &&
         Math.abs(node.x - t.x) + Math.abs(node.y - t.y) >= u.minR &&
         Math.abs(node.x - t.x) + Math.abs(node.y - t.y) <= u.maxR);
@@ -252,7 +253,7 @@ function drawOverlays(ctx, g) {
         ctx.fillStyle = 'rgba(36,26,8,0.82)';
         ctx.beginPath(); ctx.arc(tx + TILE - 13, ty + 11, 9, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#e8b64c'; ctx.lineWidth = 1.4; ctx.stroke();
-        // Crossed blades drawn by hand: the ⚔ glyph is missing or
+        // Crossed blades drawn by hand: the glyph is missing or
         // hair-thin in some desktop fonts and read as a plain X.
         const bx = tx + TILE - 13, by = ty + 11;
         ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 2; ctx.lineCap = 'round';
