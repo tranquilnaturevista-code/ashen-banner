@@ -2,11 +2,27 @@
 // terrain costs), hit/damage forecasts with cover, height and flanking,
 // counterattacks, specials, status effects, win/lose and the campaign.
 // Re-authored in full for the final polish pass; behaviour unchanged.
+//
+// The one rule everything else hangs on: each activation is 2 AP,
+// and every action (move, attack, special) costs exactly 1 AP.
+// Ending a turn with AP unspent braces the unit (see endTurn), so
+// "do less" is a real defensive choice, not a wasted turn.
+//
+// Module map:
+//   createGame / startCampaign / loadMap — build state, place units
+//   beginTurn / endTurn / spendAp        — the activation loop
+//   reachableTiles / threatTiles         — movement + danger map
+//   forecast / strike                    — combat maths + resolution
+//   doMove / doAttack / doSpecial        — the three AP actions
+//   checkEnd / chooseUpgrade             — win, lose, campaign flow
+//   updateEffects                        — per-frame animation state
 
 import { COLS, ROWS, TERRAIN, HERO_CLASSES, ENEMY_CLASSES, CLASS_OF, UPGRADE_POOL, BRACE_DEF, inBoard, manhattan, tileCenter } from './config-terrain-and-classes.js';
 import { MAPS, HERO_ROSTER } from './maps-and-campaign.js';
 import { clamp } from './seeded-random.js';
 
+// Monotonic unit ids; never reused within a page load, so the
+// initiative queue and activeId can never point at a stale unit.
 let nextId = 1;
 
 export function createGame(rng) {
@@ -32,6 +48,9 @@ export function startCampaign(g) {
   g.screen = 'battle';
 }
 
+// Build one unit from its class table. Campaign bonuses apply to
+// heroes only; enemies always field their printed stats, so a boon
+// can never accidentally buff the horde through a shared code path.
 function makeUnit(team, cls, name, x, y, bonuses) {
   const c = team === 'hero' ? HERO_CLASSES[cls] : ENEMY_CLASSES[cls];
   const maxHp = c.hp + (team === 'hero' ? bonuses.maxHp : 0);
@@ -69,6 +88,8 @@ export function loadMap(g, idx) {
   beginTurn(g, true);
 }
 
+// Initiative: fastest first; ties go to heroes, then to whoever was
+// placed first (lower id), so the order is fully deterministic.
 function buildQueue(g) {
   g.queue = g.units.filter((u) => u.alive)
     .sort((a, b) => b.speed - a.speed || (a.team === b.team ? a.id - b.id : a.team === 'hero' ? -1 : 1))
@@ -81,16 +102,20 @@ export const terrainAt = (g, x, y) => TERRAIN[g.map.terrain[y][x]];
 export const terrainChar = (g, x, y) => g.map.terrain[y][x];
 export const living = (g, team) => g.units.filter((u) => u.alive && u.team === team);
 
+// Combat log, capped so a long battle never grows it without bound.
 export function say(g, text, color = '#d8d2c4') {
   g.log.push({ text, color });
   if (g.log.length > 40) g.log.shift();
 }
 
+// Floating combat text above a tile (damage, MISS, BRACED, ...).
 export function floater(g, x, y, text, color) {
   const c = tileCenter(x, y);
   g.floaters.push({ x: c.x, y: c.y - 34, text, color, t: 0 });
 }
 
+// A radial particle burst; the deterministic angle/speed spread
+// keeps it lively without needing the game rng (pure cosmetics).
 export function burst(g, x, y, color, n = 14, speed = 90) {
   const c = tileCenter(x, y);
   for (let i = 0; i < n; i++) {
@@ -104,6 +129,7 @@ export function burst(g, x, y, color, n = 14, speed = 90) {
 }
 
 function beginTurn(g, first = false) {
+  // Skip the fallen; an empty queue means a fresh round.
   while (g.queue.length && !g.units.find((u) => u.id === g.queue[0])?.alive) g.queue.shift();
   if (!g.queue.length) {
     g.round++;
@@ -162,6 +188,10 @@ export function braceDef(g, unit) {
   return unit.braced ? BRACE_DEF + (unit.team === 'hero' ? g.bonuses.brace : 0) : 0;
 }
 
+// Spend 1 AP after an action. Two ways the turn can already be over:
+// a counterattack felled the actor, or that was their second action.
+// Otherwise drop into attack mode when a target is in range, so the
+// natural move-then-strike flow needs no extra click.
 function spendAp(g, u) {
   u.ap--;
   // A counterattack can fell the attacker mid-action: end their turn.
@@ -172,6 +202,9 @@ function spendAp(g, u) {
 
 // Dijkstra over terrain costs; occupied tiles block, allies can be
 // passed through but not stopped on, enemies block entirely.
+// Returns a Map keyed "x,y" of {x, y, cost, path} — the path is
+// kept for the move-preview dotted line. The board is tiny, so a
+// sorted-array frontier is plenty and keeps the code obvious.
 export function reachableTiles(g, unit) {
   const key = (x, y) => `${x},${y}`;
   const best = new Map([[key(unit.x, unit.y), { x: unit.x, y: unit.y, cost: 0, path: [] }]]);
@@ -195,6 +228,7 @@ export function reachableTiles(g, unit) {
       frontier.push(node);
     }
   }
+  // Passing through an ally is fine; ending the move on one is not.
   for (const [k, node] of best) {
     const occ = unitAt(g, node.x, node.y);
     if (occ && occ !== unit) best.delete(k);
@@ -235,6 +269,10 @@ export function isFlanking(g, att, def) {
   return !!(ally && ally.team === att.team);
 }
 
+// The honest forecast shown before committing: hit chance and
+// damage after cover, height, flanking, guard and brace, plus the
+// counterattack the defender would answer with (at 70% strength).
+// strike() resolves with exactly these numbers — no hidden rolls.
 export function forecast(g, att, def, dmgMod = 0) {
   const cover = terrainAt(g, def.x, def.y).cover;
   const height = terrainChar(g, att.x, att.y) === 'h' ? 1 : 0;
@@ -258,6 +296,9 @@ export function forecast(g, att, def, dmgMod = 0) {
   };
 }
 
+// Apply damage and everything that comes with it: flash, floater,
+// particles, the fall (stats, sound). `silent` skips the log line
+// for start-of-turn ticks that already read clearly as floaters.
 function hurt(g, u, amount, source, silent = false) {
   if (!u.alive) return;
   u.hp -= amount;
@@ -286,6 +327,10 @@ function heal(g, u, amount, source) {
   say(g, `${u.name} recovers ${real} HP (${source}).`, '#8affa0');
 }
 
+// Resolve one attack with the forecast numbers: projectile + sound,
+// hit roll, damage, then the defender's counter if it still stands
+// and the strike allows one (specials pass noCounter). Returns
+// whether the blow landed, which AoE/burn riders key off.
 function strike(g, att, def, dmgMod = 0, label = 'attacks', noCounter = false) {
   const f = forecast(g, att, def, dmgMod);
   att.lunge = 0.22;
@@ -320,6 +365,9 @@ function strike(g, att, def, dmgMod = 0, label = 'attacks', noCounter = false) {
   return true;
 }
 
+// The three AP actions. Each validates first and returns false
+// without spending anything when the order is illegal, so input
+// handling can simply try and fall through on a refusal.
 export function doMove(g, unit, tile) {
   const reach = reachableTiles(g, unit);
   const node = reach.get(`${tile.x},${tile.y}`);
@@ -354,6 +402,9 @@ export function specialRange(unit) {
   return [1, 1];
 }
 
+// Whether the special button should light up: cooldown ready AND a
+// legal, useful target exists. Self-specials (orc/warlord whirl)
+// need a foe adjacent; the knight's Shield Wall is always useful.
 export function specialReady(g, unit) {
   if (unit.cd > 0) return false;
   const kind = specialKind(unit);
@@ -372,6 +423,10 @@ export function specialReady(g, unit) {
     manhattan(unit, u) >= lo && manhattan(unit, u) <= hi);
 }
 
+// Cross-shaped area strike centred on (tx, ty): the centre tile and
+// its four neighbours. Only the caster's enemies are hit — friendly
+// fire would make the preview dishonest. Each victim rolls its own
+// hit; a landed blow can leave Burning when `burn` is set.
 function aoe(g, caster, tx, ty, dmgMod, label, burn) {
   burst(g, tx, ty, '#ff9a3c', 30, 150);
   g.sfx?.('boom');
@@ -427,6 +482,12 @@ export function doSpecial(g, unit, target) {
   return true;
 }
 
+// Win/lose after every damaging event. Defeat is checked first: a
+// mutual wipe (counterattack felling the last hero as the last foe
+// falls) is a defeat — the banner fell. A boss map is won the
+// moment the warlord drops, minions or no minions. Between maps
+// the squad recovers half its health on top of what it kept, then
+// chooses one of three rotating boons; the final map grades the run.
 export function checkEnd(g) {
   if (g.screen !== 'battle') return;
   const heroes = living(g, 'hero').length;
@@ -474,6 +535,9 @@ export function chooseUpgrade(g, option) {
   g.banner = { text: g.map.title, sub: g.map.intro, t: 0 };
 }
 
+// Per-frame animation only: units glide toward their tile, flashes
+// and lunges decay, floaters rise, particles fall under light
+// gravity, projectiles advance, banners expire. No rules live here.
 export function updateEffects(g, dt) {
   for (const u of g.units) {
     const c = tileCenter(u.x, u.y);
